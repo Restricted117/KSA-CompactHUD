@@ -1,5 +1,6 @@
 ﻿using Brutal.GlfwApi;
 using Brutal.ImGuiApi;
+using Brutal.Numerics;
 using HarmonyLib;
 using KSA;
 
@@ -13,12 +14,12 @@ namespace CompactHUD
 
         public static void Patch()
         {
-            m_harmony?.PatchAll(typeof(Patcher).Assembly);
+            m_harmony?.PatchAll();
         }
 
         public static void Unload()
         {
-            m_harmony?.UnpatchAll("CompactUI");
+            m_harmony?.UnpatchAll("CompactHUD");
             m_harmony = null;
         }
 
@@ -31,7 +32,18 @@ namespace CompactHUD
     {
         static void Postfix(Vehicle __instance, bool __result, string __state)
         {
-            AttitudeWindow.ResetWindowState();
+            if (__instance != Program.ControlledVehicle)
+                return;
+
+            if (__instance is KittenEva)
+                return;
+
+            if (__instance.VehicleRegion == VehicleRegion.Surface)
+                AttitudeWindow.ResetWindowState(VehicleReferenceFrame.EnuBody);
+            else if (__instance.VehicleRegion == VehicleRegion.LowOrbit)
+                AttitudeWindow.ResetWindowState(VehicleReferenceFrame.Lvlh);
+            else if (__instance.VehicleRegion == VehicleRegion.HighOrbit)
+                AttitudeWindow.ResetWindowState(VehicleReferenceFrame.VlfBody);
         }
     }
 
@@ -56,7 +68,18 @@ namespace CompactHUD
     {
         static void Postfix(Vehicle __instance, Vehicle __result)
         {
-            AttitudeWindow.ResetWindowState();
+            if (__instance != Program.ControlledVehicle)
+                return;
+
+            if (__instance is KittenEva)
+                return;
+
+            if (__instance.VehicleRegion == VehicleRegion.Surface)
+                AttitudeWindow.ResetWindowState(VehicleReferenceFrame.EnuBody);
+            else if (__instance.VehicleRegion == VehicleRegion.LowOrbit)
+                AttitudeWindow.ResetWindowState(VehicleReferenceFrame.Lvlh);
+            else if (__instance.VehicleRegion == VehicleRegion.HighOrbit)
+                AttitudeWindow.ResetWindowState(VehicleReferenceFrame.VlfBody);
         }
     }
 
@@ -67,19 +90,40 @@ namespace CompactHUD
     {
         static void Postfix(Vehicle __result)
         {
-            AttitudeWindow.ResetWindowState();
+            if (__result != Program.ControlledVehicle)
+                return;
+
+            if (__result is KittenEva)
+                return;
+
+            if (__result.VehicleRegion == VehicleRegion.Surface)
+                AttitudeWindow.ResetWindowState(VehicleReferenceFrame.EnuBody);
+            else if (__result.VehicleRegion == VehicleRegion.LowOrbit)
+                AttitudeWindow.ResetWindowState(VehicleReferenceFrame.Lvlh);
+            else if (__result.VehicleRegion == VehicleRegion.HighOrbit)
+                AttitudeWindow.ResetWindowState(VehicleReferenceFrame.VlfBody);
         }
     }
 
 
-    //patch to reset the attitude window state when rockets are launched
+    ////patch to reset the attitude window state when rockets are launched
     [HarmonyPatch(typeof(Vehicle), "StartCrewMissions")]
     public static class VehicleLaunchedPatch
     {
         static void Postfix(Vehicle __instance)
         {
-            //if (__instance is KittenEva) return; //ignore EVA
-            AttitudeWindow.ResetWindowState(VehicleReferenceFrame.EnuBody);
+            if (__instance != Program.ControlledVehicle)
+                return;
+
+            if (__instance is KittenEva)
+                return;
+
+            if (__instance.VehicleRegion == VehicleRegion.Surface)
+                AttitudeWindow.ResetWindowState(VehicleReferenceFrame.EnuBody);
+            else if (__instance.VehicleRegion == VehicleRegion.LowOrbit)
+                AttitudeWindow.ResetWindowState(VehicleReferenceFrame.Lvlh);
+            else if (__instance.VehicleRegion == VehicleRegion.HighOrbit)
+                AttitudeWindow.ResetWindowState(VehicleReferenceFrame.VlfBody);
         }
     }
 
@@ -138,6 +182,24 @@ namespace CompactHUD
                 ((IGameViewportLifecycle)Program.HoveredViewport).SetMenuBarInUse(true);
 
                 ImGui.MenuItem("Vertical Info Window", default, ref VehicleInfoWindow.verticalLayout);
+
+                bool winHidden = AttitudeWindow.hidden || VehicleInfoWindow.hidden;
+                string visToggleName = winHidden ? "Show All" : "Hide All";
+
+                if (ImGui.MenuItem(visToggleName))
+                {
+                    if (winHidden)
+                    {
+                        AttitudeWindow.hidden = false;
+                        VehicleInfoWindow.hidden = false;
+                    }
+                    else
+                    {
+                        AttitudeWindow.hidden = true;
+                        VehicleInfoWindow.hidden = true;
+                    }
+                }
+
                 ImGui.MenuItem("Hide Attiude Window", default, ref AttitudeWindow.hidden);
                 ImGui.MenuItem("Hide Info Window", default, ref VehicleInfoWindow.hidden);
 

@@ -275,13 +275,18 @@ namespace CompactHUD
 
                         if (ImGauge.Button("AUTO", btnSize, autoBtnStyle))
                         {
-                            if (AttitudeWindow.State.BurnMode == FlightComputerBurnMode.Manual)
+                            if (AttitudeWindow.State.BurnMode == FlightComputerBurnMode.Manual && bBurn)
                             {
                                 AttitudeWindow.State.BurnMode = FlightComputerBurnMode.Auto;
                                 AttitudeWindow.State.Target = AttitudeWindowTarget.Burn;
                             }
                             else
+                            {
                                 AttitudeWindow.State.BurnMode = FlightComputerBurnMode.Manual;
+
+                                if (AttitudeWindow.State.Target == AttitudeWindowTarget.Burn)
+                                    AttitudeWindow.State.Target = AttitudeWindowTarget.None;
+                            }
                         }
                         ImGui.SameLine();
 

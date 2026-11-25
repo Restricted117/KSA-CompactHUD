@@ -19,13 +19,22 @@ namespace CompactHUD
                 return;
 
             MethodInfo? target = typeof(Vehicle).GetMethod(nameof(Vehicle.PrepareWorker), [typeof(SimStep)]);
+            MethodInfo? targetEndAutoBurn = typeof(FlightComputer).GetMethod("EndAutoBurn", BindingFlags.NonPublic | BindingFlags.Instance);
+
+            if (target is null || targetEndAutoBurn is null)
+            {
+                Console.WriteLine("patch target NOT found");
+                return;
+            }
 
             try
             {
                 MethodInfo prefix = typeof(VehicleWorkerHook).GetMethod(nameof(VehicleWorkerPatch), BindingFlags.NonPublic | BindingFlags.Static)!;
+                MethodInfo postfixEndAutoBurn = typeof(VehicleWorkerHook).GetMethod(nameof(EndAutoBurnPatch), BindingFlags.NonPublic | BindingFlags.Static)!;
 
                 _harmony = new Harmony(HarmonyID);
                 _harmony.Patch(target, prefix: new HarmonyMethod(prefix));
+                _harmony.Patch(targetEndAutoBurn, postfix: new HarmonyMethod(postfixEndAutoBurn));
                 installed = true;
                 remove = false;
             }
@@ -218,7 +227,6 @@ namespace CompactHUD
         }
 
         
-        [HarmonyPatch(typeof(Vehicle), nameof(Vehicle.PrepareWorker))]
         private static void VehicleWorkerPatch(Vehicle __instance)
         {
             if (__instance is null)
@@ -237,5 +245,14 @@ namespace CompactHUD
             }
             
         }
+
+
+        private static void EndAutoBurnPatch(FlightComputer __instance, bool __result)
+        {
+            Console.WriteLine("auto burn complete");
+            AttitudeWindow.State.BurnMode = FlightComputerBurnMode.Manual;
+            AttitudeWindow.State.Target = AttitudeWindowTarget.None;
+        }
+
     }
 }
