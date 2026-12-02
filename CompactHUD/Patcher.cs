@@ -170,6 +170,18 @@ namespace CompactHUD
     [HarmonyPatch(typeof(Program), nameof(Program.DrawProgramMenusHook))]
     public static class ProgramMenuHook
     {
+        static public bool showSettings = false;
+        static public int horizontalPivot = 0; // 0 = right 1 = left
+        static public int verticalPivot = 0; // 0 = top 1 = bottom
+        static public int layoutVehicleInfo = 0; // 0 = horizontal 1 = vertical
+
+        static public void InitSettings()
+        {
+            layoutVehicleInfo = VehicleInfoWindow.verticalLayout ? 1 : 0;
+            horizontalPivot = VehicleInfoWindow.horizontalPivotRight ? 0 : 1;
+            verticalPivot = VehicleInfoWindow.verticalPivotTop ? 0 : 1;
+        }
+
         static void Postfix()
         {
             if (Program.IsEditorOpen || !Program.IsControlledVehicleActive || Program.ControlledVehicle == null)
@@ -215,6 +227,11 @@ namespace CompactHUD
                 {
                     Utilities.SaveWinPos(AttitudeWindow._offsetUv, AttitudeWindow.windowName);
                     Utilities.SaveWinPos(VehicleInfoWindow._offsetUv, VehicleInfoWindow.windowName, VehicleInfoWindow.verticalLayout);
+                }
+
+                if (ImGui.MenuItem("Settings"))
+                {
+                    showSettings = !showSettings;
                 }
             }
             finally 
