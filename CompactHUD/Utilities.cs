@@ -3,9 +3,28 @@ using KSA;
 using System.Xml;
 using System.Xml.Linq;
 
-
 namespace CompactHUD
 {
+    // Everything we persist per window. Defaults match the windows' own defaults,
+    // so a missing file / missing element / corrupt file all fall back cleanly.
+    internal struct WindowSettings
+    {
+        public float2 Position;
+        public float Scale;
+        public bool Vertical;    // info: vertical layout
+        public bool PivotRight;  // info: horizontal pivot
+        public bool PivotTop;    // info: vertical pivot
+
+        public WindowSettings()
+        {
+            Position = new float2(0.5f, 0.5f);
+            Scale = 1.0f;
+            Vertical = false;
+            PivotRight = true;
+            PivotTop = true;
+        }
+    }
+
     internal class Utilities
     {
         static public string MetersToString(double meters, bool speed = false)
@@ -26,11 +45,9 @@ namespace CompactHUD
             return speed ? metersStr + "/s" : metersStr;
         }
 
-
         static public string SecondsToString(double seconds)
         {
             string secondsStr = seconds.ToString("N2") + " s";
-
             if ((((Math.Abs(seconds) / 3600) / 24) / 365) / 100 >= 5)
                 secondsStr = ((((seconds / 3600) / 24) / 365) / 100).ToString("N2") + " cent";
             else if (((Math.Abs(seconds) / 3600) / 24) / 365 >= 5)
@@ -41,10 +58,8 @@ namespace CompactHUD
                 secondsStr = (seconds / 3600).ToString("N2") + " hr";
             else if (Math.Abs(seconds) / 60 >= 5)
                 secondsStr = (seconds / 60).ToString("N2") + " min";
-
             return secondsStr;
         }
-
 
         static public string Fit(string s)
         {
@@ -52,13 +67,8 @@ namespace CompactHUD
             return s.Length > 16 ? s.Substring(0, 16) : s;
         }
 
-
         static public void SetFC(Vehicle vehicle, Enum value, bool toggle)
         {
-            bool rcsRateMode = vehicle.FlightComputer.AttitudeMode == FlightComputerAttitudeMode.Auto ? true : false;
-            bool bTarget = false;
-            bool bBurn = false;
-
             InputEvents.FlightComputerInputBuffer.Add(new InputEvents.FlightComputerInputData
             {
                 Vehicle = vehicle,
@@ -68,46 +78,63 @@ namespace CompactHUD
             });
         }
 
-
         //window save data file path
-        //static private string filePath = Path.Combine(AppContext.BaseDirectory, "Content", "CompactHUD", "WindowPositions.xml");
         static private string filePath = Path.Combine((Path.GetDirectoryName(typeof(CompactHUD).Assembly.Location)), "CompactHUD.xml");
 
-        static public float2 LoadWinPos(string name)
+        // float.IsFinite rejects NaN *and* +/-Infinity. Math.Clamp/Math.Max do NOT:
+        // every comparison against NaN is false, so NaN passes straight through them.
+        static public bool IsFinite(float v) => float.IsFinite(v);
+        static public bool IsFinite(float2 v) => float.IsFinite(v.X) && float.IsFinite(v.Y);
+
+        static public WindowSettings LoadSettings(string name)
         {
-            float2 winPos = new float2(0.5f, 0.5f);
-
-            if (!File.Exists(filePath))
-            {
-                VehicleInfoWindow.verticalLayout = false;
-                return winPos;
-            }
-
+            var settings = new WindowSettings();
             try
             {
-                XElement match = XDocument.Load(filePath).Root.Elements("Window").FirstOrDefault(p => (string)p.Element("Name") == name);
+                if (!File.Exists(filePath))
+                    return settings;
 
-                if (name == VehicleInfoWindow.windowName)
-                    VehicleInfoWindow.verticalLayout = (bool)match.Element("Vertical");
+                XElement? root = XDocument.Load(filePath).Root;
+                XElement? match = root?.Elements("Window")
+                    .FirstOrDefault(w => (string?)w.Element("Name") == name);
+                if (match is null)
+                    return settings;
 
-                return new float2((float)match.Element("X"), (float)match.Element("Y"));
+                // Nullable casts: elements absent in older files fall back to the defaults.
+                // Values are returned RAW (even NaN) so the caller can detect the bad
+                // data and call the window's own ResetWinPos().
+                settings.Position = new float2(
+                    (float?)match.Element("X") ?? settings.Position.X,
+                    (float?)match.Element("Y") ?? settings.Position.Y);
+                settings.Scale = (float?)match.Element("Scale") ?? settings.Scale;
+                settings.Vertical = (bool?)match.Element("Vertical") ?? settings.Vertical;
+                settings.PivotRight = (bool?)match.Element("PivotRight") ?? settings.PivotRight;
+                settings.PivotTop = (bool?)match.Element("PivotTop") ?? settings.PivotTop;
             }
             catch
             {
-                VehicleInfoWindow.verticalLayout = false;
-                return winPos;
+                settings = new WindowSettings();
             }
+            return settings;
         }
 
-
-        static public void SaveWinPos(float2 winPos, string name, bool vertical = false)
+        static public void SaveSettings(string name, in WindowSettings settings)
         {
             try
             {
-                Directory.CreateDirectory(Path.GetDirectoryName(filePath));
+                // Never write a poisoned rect: XLinq serialises NaN as literal "NaN",
+                // which then survives every subsequent load.
+                var safe = settings;
+                if (!IsFinite(safe.Position))
+                    safe.Position = new float2(0.5f, 0.5f);
+                if (!IsFinite(safe.Scale))
+                    safe.Scale = 1.0f;
+
+                string? dir = Path.GetDirectoryName(filePath);
+                if (!string.IsNullOrEmpty(dir))
+                    Directory.CreateDirectory(dir);
 
                 XDocument? doc = null;
-
                 if (File.Exists(filePath) && new FileInfo(filePath).Length > 0)
                 {
                     try
@@ -120,35 +147,38 @@ namespace CompactHUD
                     }
                 }
 
+                XElement root;
                 if (doc is null || doc.Root is null)
                 {
-                    doc = new XDocument(new XElement("Windows"));
-                }
-
-                XElement existing = doc.Root.Elements("Window").FirstOrDefault(w => (string)w.Element("Name") == name);
-
-                if (existing != null)
-                {
-                    existing.SetElementValue("X", winPos.X);
-                    existing.SetElementValue("Y", winPos.Y);
-                    existing.SetElementValue("Vertical", vertical);
+                    root = new XElement("Windows");
+                    doc = new XDocument(root);
                 }
                 else
                 {
-                    doc.Root.Add(new XElement("Window",
-                        new XElement("Name", name),
-                        new XElement("X", winPos.X),
-                        new XElement("Y", winPos.Y),
-                        new XElement("Vertical", vertical)));
+                    root = doc.Root;
                 }
+
+                XElement? existing = root.Elements("Window")
+                    .FirstOrDefault(w => (string?)w.Element("Name") == name);
+                if (existing is null)
+                {
+                    existing = new XElement("Window", new XElement("Name", name));
+                    root.Add(existing);
+                }
+
+                existing.SetElementValue("X", safe.Position.X);
+                existing.SetElementValue("Y", safe.Position.Y);
+                existing.SetElementValue("Scale", safe.Scale);
+                existing.SetElementValue("Vertical", safe.Vertical);
+                existing.SetElementValue("PivotRight", safe.PivotRight);
+                existing.SetElementValue("PivotTop", safe.PivotTop);
 
                 doc.Save(filePath);
             }
             catch
             {
-                Console.WriteLine("saving failed " + filePath.ToString());
+                Console.WriteLine("saving failed " + filePath);
             }
         }
-
     }
 }

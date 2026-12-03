@@ -193,8 +193,6 @@ namespace CompactHUD
             {
                 ((IGameViewportLifecycle)Program.HoveredViewport).SetMenuBarInUse(true);
 
-                ImGui.MenuItem("Vertical Info Window", default, ref VehicleInfoWindow.verticalLayout);
-
                 bool winHidden = AttitudeWindow.hidden || VehicleInfoWindow.hidden;
                 string visToggleName = winHidden ? "Show All" : "Hide All";
 
@@ -223,11 +221,6 @@ namespace CompactHUD
                         VehicleWorkerHook.Install();
                 }
 
-                if (ImGui.MenuItem("Save Layout"))
-                {
-                    Utilities.SaveWinPos(AttitudeWindow._offsetUv, AttitudeWindow.windowName);
-                    Utilities.SaveWinPos(VehicleInfoWindow._offsetUv, VehicleInfoWindow.windowName, VehicleInfoWindow.verticalLayout);
-                }
 
                 if (ImGui.MenuItem("Settings"))
                 {
