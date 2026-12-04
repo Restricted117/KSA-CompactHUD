@@ -12,7 +12,8 @@ CompactHUD is a Kitten Space Agency mod that condenses the information from all 
 * Ambient atmospheric readout with units in atmospheres.
 * The info panel supports vertical/horizontal layouts.
 * The window layout is saved automatically when exiting the game and is loaded once on startup.
-* Works with ModMenu or without it.
+* EVA mode buttons
+* Window resizing
 
 ## Installation
 CompactHUD supports manual installation through StarMap or by using the mod loader Borea.
@@ -36,15 +37,7 @@ enabled = true
 5.Launch KSA using StarMap to use the mod.
 
 ## Gallery
-
-### Horizontal Layout
-![horizontal](https://github.com/Restricted117/KSA-CompactHUD/blob/master/images/horizontal.jpg)
-
-### Vertical Layout
-![vertical](https://github.com/Restricted117/KSA-CompactHUD/blob/master/images/vertical.png)
-
-### Stock Layout
-<img width="1920" height="1008" alt="stock hud" src="https://github.com/user-attachments/assets/6a46997d-26a3-4d76-95a0-218757a740ad" />
+![demo](https://github.com/Restricted117/KSA-CompactHUD/blob/master/images/demo.jpg)
 
 
 
