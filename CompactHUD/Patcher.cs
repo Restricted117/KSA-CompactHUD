@@ -4,17 +4,19 @@ using Brutal.Numerics;
 using HarmonyLib;
 using KSA;
 
-
 namespace CompactHUD
 {
     [HarmonyPatch]
     internal static class Patcher
     {
-        private static Harmony? m_harmony = new Harmony("CompactUI");
+        private static Harmony? m_harmony = new Harmony("CompactHUD");
 
         public static void Patch()
         {
             m_harmony?.PatchAll();
+            // Manual patches (no attributes) for the gauge opacity hooks.
+            if (m_harmony is not null)
+                GaugeOpacityPatch.Install(m_harmony);
         }
 
         public static void Unload()
@@ -22,9 +24,7 @@ namespace CompactHUD
             m_harmony?.UnpatchAll("CompactHUD");
             m_harmony = null;
         }
-
     }
-
 
     //patch to reset the attitude window state after docking to prevent them from tracking previous attitude targets
     [HarmonyPatch(typeof(Vehicle), nameof(Vehicle.MergeFrom))]
@@ -34,10 +34,8 @@ namespace CompactHUD
         {
             if (__instance != Program.ControlledVehicle)
                 return;
-
             if (__instance is KittenEva)
                 return;
-
             if (__instance.VehicleRegion == VehicleRegion.Surface)
                 AttitudeWindow.ResetWindowState(VehicleReferenceFrame.EnuBody);
             else if (__instance.VehicleRegion == VehicleRegion.LowOrbit)
@@ -46,7 +44,6 @@ namespace CompactHUD
                 AttitudeWindow.ResetWindowState(VehicleReferenceFrame.VlfBody);
         }
     }
-
 
     //patch to reset the attitude window state after undocking to prevent them from tracking previous attitude targets
     [HarmonyPatch(typeof(Vehicle), nameof(Vehicle.Split),
@@ -70,10 +67,8 @@ namespace CompactHUD
         {
             if (__instance != Program.ControlledVehicle)
                 return;
-
             if (__instance is KittenEva)
                 return;
-
             if (__instance.VehicleRegion == VehicleRegion.Surface)
                 AttitudeWindow.ResetWindowState(VehicleReferenceFrame.EnuBody);
             else if (__instance.VehicleRegion == VehicleRegion.LowOrbit)
@@ -82,7 +77,6 @@ namespace CompactHUD
                 AttitudeWindow.ResetWindowState(VehicleReferenceFrame.VlfBody);
         }
     }
-
 
     //patch to reset the attitude window state when saves are loaded
     [HarmonyPatch(typeof(Vehicle), nameof(Vehicle.CreateVehicleFromSaveGameData))]
@@ -92,10 +86,8 @@ namespace CompactHUD
         {
             if (__result != Program.ControlledVehicle)
                 return;
-
             if (__result is KittenEva)
                 return;
-
             if (__result.VehicleRegion == VehicleRegion.Surface)
                 AttitudeWindow.ResetWindowState(VehicleReferenceFrame.EnuBody);
             else if (__result.VehicleRegion == VehicleRegion.LowOrbit)
@@ -105,7 +97,6 @@ namespace CompactHUD
         }
     }
 
-
     ////patch to reset the attitude window state when rockets are launched
     [HarmonyPatch(typeof(Vehicle), "StartCrewMissions")]
     public static class VehicleLaunchedPatch
@@ -114,10 +105,8 @@ namespace CompactHUD
         {
             if (__instance != Program.ControlledVehicle)
                 return;
-
             if (__instance is KittenEva)
                 return;
-
             if (__instance.VehicleRegion == VehicleRegion.Surface)
                 AttitudeWindow.ResetWindowState(VehicleReferenceFrame.EnuBody);
             else if (__instance.VehicleRegion == VehicleRegion.LowOrbit)
@@ -126,7 +115,6 @@ namespace CompactHUD
                 AttitudeWindow.ResetWindowState(VehicleReferenceFrame.VlfBody);
         }
     }
-
 
     //patch for using keybinds to toggle SAS and RCS since the buffer gets overwritten
     [HarmonyPatch(typeof(Vehicle), nameof(Vehicle.ProcessInput))]
@@ -141,7 +129,6 @@ namespace CompactHUD
                 else
                     AttitudeWindow.State.ModeRCS = FlightComputerRCSMode.Disabled;
             }
-
             if (action == InputAction.ToggleStabilization && keyAction == GlfwKeyAction.Press)
             {
                 if (AttitudeWindow.State.AttitudeMode == FlightComputerAttitudeMode.Manual)
@@ -149,12 +136,10 @@ namespace CompactHUD
                 else
                     AttitudeWindow.State.AttitudeMode = FlightComputerAttitudeMode.Manual;
             }
-
             return true;
         }
     }
 
-    
     //patch to ensure that the navball frame wont be changed by the game
     [HarmonyPatch(typeof(VehicleRegionEx), nameof(VehicleRegionEx.GetVehicleReferenceFrame))]
     public static class NavballFramePatch
@@ -164,7 +149,6 @@ namespace CompactHUD
             __result = AttitudeWindow.State.Frame;
         }
     }
-
 
     //patch to draw a tab on the top menu bar
     [HarmonyPatch(typeof(Program), nameof(Program.DrawProgramMenusHook))]
@@ -186,16 +170,12 @@ namespace CompactHUD
         {
             if (Program.IsEditorOpen || !Program.IsControlledVehicleActive || Program.ControlledVehicle == null)
                 return;
-
-
             if (!ImGui.BeginMenu("CompactHUD")) return;
             try
             {
                 ((IGameViewportLifecycle)Program.HoveredViewport).SetMenuBarInUse(true);
-
                 bool winHidden = AttitudeWindow.hidden || VehicleInfoWindow.hidden;
                 string visToggleName = winHidden ? "Show All" : "Hide All";
-
                 if (ImGui.MenuItem(visToggleName))
                 {
                     if (winHidden)
@@ -209,10 +189,8 @@ namespace CompactHUD
                         VehicleInfoWindow.hidden = true;
                     }
                 }
-
                 ImGui.MenuItem("Hide Attiude Window", default, ref AttitudeWindow.hidden);
                 ImGui.MenuItem("Hide Info Window", default, ref VehicleInfoWindow.hidden);
-
                 if (ImGui.MenuItem(VehicleWorkerHook.GetIfInstalled() ? "Disable CompactHud" : "Enable CompactHud"))
                 {
                     if (VehicleWorkerHook.GetIfInstalled())
@@ -220,19 +198,15 @@ namespace CompactHUD
                     if (!VehicleWorkerHook.GetIfInstalled())
                         VehicleWorkerHook.Install();
                 }
-
-
                 if (ImGui.MenuItem("Settings"))
                 {
                     showSettings = !showSettings;
                 }
             }
-            finally 
+            finally
             {
                 ImGui.EndMenu();
             }
-
         }
     }
-
 }

@@ -48,6 +48,7 @@ namespace CompactHUD
         static public string SecondsToString(double seconds)
         {
             string secondsStr = seconds.ToString("N2") + " s";
+
             if ((((Math.Abs(seconds) / 3600) / 24) / 365) / 100 >= 5)
                 secondsStr = ((((seconds / 3600) / 24) / 365) / 100).ToString("N2") + " cent";
             else if (((Math.Abs(seconds) / 3600) / 24) / 365 >= 5)
@@ -58,6 +59,7 @@ namespace CompactHUD
                 secondsStr = (seconds / 3600).ToString("N2") + " hr";
             else if (Math.Abs(seconds) / 60 >= 5)
                 secondsStr = (seconds / 60).ToString("N2") + " min";
+
             return secondsStr;
         }
 
@@ -86,17 +88,61 @@ namespace CompactHUD
         static public bool IsFinite(float v) => float.IsFinite(v);
         static public bool IsFinite(float2 v) => float.IsFinite(v.X) && float.IsFinite(v.Y);
 
+        static XElement? RootOrNull()
+        {
+            if (!File.Exists(filePath))
+                return null;
+
+            try
+            {
+                return XDocument.Load(filePath).Root;
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        static XElement LoadOrCreateRoot(out XDocument doc)
+        {
+            string? dir = Path.GetDirectoryName(filePath);
+            if (!string.IsNullOrEmpty(dir))
+                Directory.CreateDirectory(dir);
+
+            XDocument? loaded = null;
+            if (File.Exists(filePath) && new FileInfo(filePath).Length > 0)
+            {
+                try
+                {
+                    loaded = XDocument.Load(filePath);
+                }
+                catch (XmlException)
+                {
+                    loaded = null;
+                }
+            }
+
+            if (loaded is null || loaded.Root is null)
+            {
+                var root = new XElement("Windows");
+                doc = new XDocument(root);
+                return root;
+            }
+
+            doc = loaded;
+            return doc.Root;
+        }
+
         static public WindowSettings LoadSettings(string name)
         {
             var settings = new WindowSettings();
+
             try
             {
-                if (!File.Exists(filePath))
-                    return settings;
-
-                XElement? root = XDocument.Load(filePath).Root;
+                XElement? root = RootOrNull();
                 XElement? match = root?.Elements("Window")
                     .FirstOrDefault(w => (string?)w.Element("Name") == name);
+
                 if (match is null)
                     return settings;
 
@@ -106,6 +152,7 @@ namespace CompactHUD
                 settings.Position = new float2(
                     (float?)match.Element("X") ?? settings.Position.X,
                     (float?)match.Element("Y") ?? settings.Position.Y);
+
                 settings.Scale = (float?)match.Element("Scale") ?? settings.Scale;
                 settings.Vertical = (bool?)match.Element("Vertical") ?? settings.Vertical;
                 settings.PivotRight = (bool?)match.Element("PivotRight") ?? settings.PivotRight;
@@ -115,6 +162,7 @@ namespace CompactHUD
             {
                 settings = new WindowSettings();
             }
+
             return settings;
         }
 
@@ -125,41 +173,18 @@ namespace CompactHUD
                 // Never write a poisoned rect: XLinq serialises NaN as literal "NaN",
                 // which then survives every subsequent load.
                 var safe = settings;
+
                 if (!IsFinite(safe.Position))
                     safe.Position = new float2(0.5f, 0.5f);
+
                 if (!IsFinite(safe.Scale))
                     safe.Scale = 1.0f;
 
-                string? dir = Path.GetDirectoryName(filePath);
-                if (!string.IsNullOrEmpty(dir))
-                    Directory.CreateDirectory(dir);
-
-                XDocument? doc = null;
-                if (File.Exists(filePath) && new FileInfo(filePath).Length > 0)
-                {
-                    try
-                    {
-                        doc = XDocument.Load(filePath);
-                    }
-                    catch (XmlException)
-                    {
-                        doc = null;
-                    }
-                }
-
-                XElement root;
-                if (doc is null || doc.Root is null)
-                {
-                    root = new XElement("Windows");
-                    doc = new XDocument(root);
-                }
-                else
-                {
-                    root = doc.Root;
-                }
+                XElement root = LoadOrCreateRoot(out XDocument doc);
 
                 XElement? existing = root.Elements("Window")
                     .FirstOrDefault(w => (string?)w.Element("Name") == name);
+
                 if (existing is null)
                 {
                     existing = new XElement("Window", new XElement("Name", name));
@@ -172,6 +197,84 @@ namespace CompactHUD
                 existing.SetElementValue("Vertical", safe.Vertical);
                 existing.SetElementValue("PivotRight", safe.PivotRight);
                 existing.SetElementValue("PivotTop", safe.PivotTop);
+
+                doc.Save(filePath);
+            }
+            catch
+            {
+                Console.WriteLine("saving failed " + filePath);
+            }
+        }
+
+        // Shared opacity lives on the root element, since both windows use the same values.
+        static public void LoadHudStyle()
+        {
+            try
+            {
+                XElement? root = RootOrNull();
+
+                HudStyle.panelOpacity = HudStyle.Clamp((float?)root?.Attribute("PanelOpacity") ?? 1f);
+                HudStyle.buttonOpacity = HudStyle.Clamp((float?)root?.Attribute("ButtonOpacity") ?? 1f);
+                HudStyle.textOpacity = HudStyle.Clamp((float?)root?.Attribute("TextOpacity") ?? 1f);
+            }
+            catch
+            {
+                HudStyle.panelOpacity = 1f;
+                HudStyle.buttonOpacity = 1f;
+                HudStyle.textOpacity = 1f;
+            }
+        }
+
+        static public void SaveHudStyle()
+        {
+            try
+            {
+                XElement root = LoadOrCreateRoot(out XDocument doc);
+
+                root.SetAttributeValue("PanelOpacity", HudStyle.Clamp(HudStyle.panelOpacity));
+                root.SetAttributeValue("ButtonOpacity", HudStyle.Clamp(HudStyle.buttonOpacity));
+                root.SetAttributeValue("TextOpacity", HudStyle.Clamp(HudStyle.textOpacity));
+
+                doc.Save(filePath);
+            }
+            catch
+            {
+                Console.WriteLine("saving failed " + filePath);
+            }
+        }
+
+        // Shared appearance settings: screws + text outline.
+        static public void LoadHudAppearance()
+        {
+            try
+            {
+                XElement? root = RootOrNull();
+
+                HudAppearance.drawScrews = (bool?)root?.Attribute("DrawScrews") ?? true;
+                HudAppearance.textOutlineSize = HudAppearance.ClampOutline(
+                    (int?)root?.Attribute("TextOutlineSize") ?? 1);
+            }
+            catch
+            {
+                HudAppearance.drawScrews = true;
+                HudAppearance.textOutlineSize = 1;
+            }
+        }
+
+        static public void SaveHudAppearance()
+        {
+            try
+            {
+                XElement root = LoadOrCreateRoot(out XDocument doc);
+
+                root.SetAttributeValue("DrawScrews", HudAppearance.drawScrews);
+                root.SetAttributeValue("TextOutlineSize", HudAppearance.ClampOutline(HudAppearance.textOutlineSize));
+
+                // Retire the old shadow settings so they don't linger in the file.
+                root.Attribute("TextShadow")?.Remove();
+                root.Attribute("TextShadowOutline")?.Remove();
+                root.Attribute("TextShadowOffset")?.Remove();
+                root.Attribute("TextShadowAlpha")?.Remove();
 
                 doc.Save(filePath);
             }

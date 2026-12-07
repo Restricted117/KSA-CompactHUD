@@ -45,6 +45,10 @@ namespace CompactHUD
                 ? Math.Clamp(attitude.Scale, MinScale, MaxScale)
                 : DefaultScale;
 
+            // Shared appearance/opacity settings
+            Utilities.LoadHudStyle();
+            Utilities.LoadHudAppearance();
+
             // Must run AFTER the statics are populated so the radio buttons initialise correctly
             ProgramMenuHook.InitSettings();
         }
@@ -68,6 +72,9 @@ namespace CompactHUD
                 PivotRight = VehicleInfoWindow.horizontalPivotRight,
                 PivotTop = VehicleInfoWindow.verticalPivotTop
             });
+
+            Utilities.SaveHudStyle();
+            Utilities.SaveHudAppearance();
         }
 
         [StarMapBeforeGui]
@@ -115,11 +122,59 @@ namespace CompactHUD
                 VehicleInfoWindow.windowScale = Math.Clamp(VehicleInfoWindow.windowScale, MinScale, MaxScale);
                 AttitudeWindow.windowScale = Math.Clamp(AttitudeWindow.windowScale, MinScale, MaxScale);
 
-                VehicleInfoWindow.horizontalPivotRight = ProgramMenuHook.horizontalPivot == 0 ? true : false;
-                VehicleInfoWindow.verticalPivotTop = ProgramMenuHook.verticalPivot == 0 ? true : false;
-                VehicleInfoWindow.verticalLayout = ProgramMenuHook.layoutVehicleInfo == 0 ? false : true;
+                VehicleInfoWindow.horizontalPivotRight = ProgramMenuHook.horizontalPivot == 0;
+                VehicleInfoWindow.verticalPivotTop = ProgramMenuHook.verticalPivot == 0;
+                VehicleInfoWindow.verticalLayout = ProgramMenuHook.layoutVehicleInfo != 0;
 
                 ImGui.PopItemWidth();
+
+                ImGui.SeparatorText("Appearance");
+                ImGui.Checkbox("Panel screws", ref HudAppearance.drawScrews);
+
+                ImGui.PushItemWidth(190f);
+
+                ImGui.SliderInt("Text Outline Size", ref HudAppearance.textOutlineSize,
+                    0, HudAppearance.MaxOutline, "%d px");
+
+                ImGui.SliderFloat("Panel", ref HudStyle.panelOpacity, HudStyle.MinOpacity, 1f, "%.2f");
+                ImGui.SliderFloat("Buttons", ref HudStyle.buttonOpacity, HudStyle.MinOpacity, 1f, "%.2f");
+                ImGui.SliderFloat("Text", ref HudStyle.textOpacity, HudStyle.MinOpacity, 1f, "%.2f");
+
+                HudAppearance.textOutlineSize = HudAppearance.ClampOutline(HudAppearance.textOutlineSize);
+                HudStyle.panelOpacity = HudStyle.Clamp(HudStyle.panelOpacity);
+                HudStyle.buttonOpacity = HudStyle.Clamp(HudStyle.buttonOpacity);
+                HudStyle.textOpacity = HudStyle.Clamp(HudStyle.textOpacity);
+
+                ImGui.PopItemWidth();
+
+                if (ImGui.Button("SOLID"))
+                {
+                    HudStyle.panelOpacity = 1f;
+                    HudStyle.buttonOpacity = 1f;
+                    HudStyle.textOpacity = 1f;
+                }
+                ImGui.SameLine();
+                if (ImGui.Button("GHOST PANEL"))
+                {
+                    HudStyle.panelOpacity = 0.35f;
+                    HudStyle.buttonOpacity = 1f;
+                    HudStyle.textOpacity = 1f;
+                }
+                ImGui.SameLine();
+                if (ImGui.Button("ALL 50%"))
+                {
+                    HudStyle.panelOpacity = 0.5f;
+                    HudStyle.buttonOpacity = 0.5f;
+                    HudStyle.textOpacity = 0.5f;
+                }
+
+                if (!GaugeOpacityPatch.TextPatchInstalled)
+                    ImGui.TextColored(new float4(1f, 0.6f, 0.2f, 1f), "Text transpiler not installed");
+                else if (GaugeOpacityPatch.TextTintSites == 0)
+                    ImGui.TextColored(new float4(1f, 0.6f, 0.2f, 1f), "Text transpiler found no call sites - see console IL dump");
+
+                if (!GaugeOpacityPatch.Installed)
+                    ImGui.TextColored(new float4(1f, 0.6f, 0.2f, 1f), "Bundle hooks not installed - panel/button opacity inactive");
 
                 if (ImGui.Button("RESET POSITIONS"))
                 {
