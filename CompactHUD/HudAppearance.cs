@@ -110,7 +110,7 @@ namespace CompactHUD
             // not multiplied by text opacity.
             ImGui.PushStyleVar(ImGuiStyleVar.Alpha, 1f);
             ImGui.GetBackgroundDrawList(ImGui.GetMainViewport())
-                 .AddRectFilled(min, max, Col(PanelRgb, 0.94f * pa), radius);
+                 .AddRectFilled(min, max, Col(PanelRgb, pa), radius);
             ImGui.PopStyleVar();
 
             if (!drawScrews) return;
